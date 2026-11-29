@@ -1033,6 +1033,7 @@ class Agent:
                 choices = settlement.get("beste_plaetze_in_der_naehe") or [] if isinstance(settlement, dict) else []
                 index = int(a.get("candidate", -1))
                 if settlement.get("betriebshof") is not False:
+                    self._founding_target = None
                     return {"ok": False, "msg": "Du hast schon einen Betriebshof – eine Gründung ist nicht mehr nötig."}
                 selected = getattr(self, "_founding_target", None)
                 if selected is None:
@@ -1045,6 +1046,7 @@ class Agent:
                             index, ", ".join("%d = %s" % (i, f) for i, f in enumerate(felder)))}
                     selected = choices[index]
                     self._founding_target = selected
+                    self._founding_why = str(a.get("why", ""))[:160]
                 target = selected.get("feld", []) if isinstance(selected, dict) else []
                 here = o.get("du", {}).get("feld", [])
                 if len(target) < 2 or len(here) < 2:
@@ -1062,7 +1064,7 @@ class Agent:
                         self.observation_status(followup)
                         result["du"] = followup.get("du")
                     result["standort"] = {"feld": target, "punkte": selected.get("punkte"), "gruende": selected.get("gruende"),
-                                          "entscheidung": str(a.get("why", ""))[:160]}
+                                          "entscheidung": getattr(self, "_founding_why", str(a.get("why", ""))[:160])}
                     if result.get("ok") is False and (at_site or "Dorthin kommt" in str(result.get("msg", ""))):
                         self._founding_target = None
                     elif at_site and result.get("ok"):
@@ -1363,6 +1365,19 @@ class Agent:
                         time.sleep(1.5)
                     o = compact_obs(self.world.observe())
                     arrived = isinstance(o, dict) and o.get("ok") and not still_travelling(o)
+                    selected = getattr(self, "_founding_target", None)
+                    if arrived and isinstance(selected, dict):
+                        target = selected.get("feld", [])
+                        here = o.get("du", {}).get("feld", [])
+                        if len(target) >= 2 and len(here) >= 2 and max(
+                                abs(int(target[0]) - int(here[0])), abs(int(target[1]) - int(here[1]))) <= FOUNDING_ON_SITE:
+                            # Der Ort wurde bereits vom Wesen gewaehlt. Nach der Fahrt den Auftrag abschliessen,
+                            # bevor ein neuer Modellzug die Entscheidung vergessen oder den LKW wegschicken kann.
+                            founded = self.call_tool("founding_choice", {"candidate": -1})
+                            if isinstance(founded, dict):
+                                founded["gewartet_s"] = round(time.time() - t0)
+                                founded["lage"] = compact_obs(self.world.observe())
+                                return founded
                     return {"ok": arrived, "status": "abgeschlossen" if arrived else "laeuft", "gewartet_s": round(time.time() - t0),
                             "msg": "angekommen" if arrived else "noch unterwegs", "lage": o}
                 if a.get("bis") == "antwort":   # bis jemand dich anspricht (Zaehler du.nachrichten der Welt), ohne Modellaufruf

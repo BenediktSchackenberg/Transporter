@@ -101,6 +101,34 @@ class MayorToolTests(unittest.TestCase):
         agent.call_tool("founding_choice", {"candidate": 0})
         self.assertEqual(world.actions[0][0], "Siedlung")
 
+    def test_chosen_founding_site_is_completed_on_arrival(self):
+        state = {"feld": [0, 0], "betriebshof": False}
+        world = FakeWorld()
+
+        def observe():
+            return {"ok": True, "du": {"feld": state["feld"], "unterwegs": False},
+                    "meine_firma": {"firma": "Test", "siedlung": {"betriebshof": state["betriebshof"],
+                    "beste_plaetze_in_der_naehe": [{"feld": [30, 0], "punkte": 80}]}}}
+
+        def act(kind, data):
+            world.actions.append((kind, data))
+            if kind == "Siedlung":
+                state["betriebshof"] = True
+            return {"ok": True, "msg": "gegründet" if kind == "Siedlung" else "unterwegs"}
+
+        world.observe = observe
+        world.act = act
+        agent = agent_with(world, "unternehmer")
+        agent.call_tool("founding_choice", {"candidate": 0, "why": "Wasser und Platz"})
+        agent.call_tool("wait", {"bis": "ankunft"})
+        self.assertEqual([kind for kind, _ in world.actions], ["LKW"])
+        state["feld"] = [30, 0]
+        result = agent.call_tool("wait", {"bis": "ankunft"})
+        self.assertTrue(result["ok"])
+        self.assertEqual([kind for kind, _ in world.actions], ["LKW", "Siedlung"])
+        self.assertEqual(result["standort"]["entscheidung"], "Wasser und Platz")
+        self.assertIsNone(agent._founding_target)
+
     def test_company_wait_for_project_watches_own_sites(self):
         # Partie 24.11.: Viktor bekam auf wait {bis: projekt} 4 Minuten lang "nur Buergermeister"
         states = iter(["material", "material", "bau"])
