@@ -27,6 +27,20 @@ class IdleToolTests(unittest.TestCase):
         agent._passive_streak = 0
         self.assertIn("wait", {tool["name"] for tool in agent.available_tools()})
 
+    def test_empty_investment_lists_are_not_offered(self):
+        agent = Agent.__new__(Agent)
+        agent.args = SimpleNamespace(rolle="unternehmer")
+        agent._observe_streak = 0
+        agent._passive_streak = 0
+        agent.world = SimpleNamespace(observe=lambda: {"ok": True, "meine_firma": {
+            "firma": "Greta Logistik", "bargeld": 100000, "fahrzeuge": [{}],
+            "lieferungen": 0, "fahrzeugangebote": [], "wirtschaftsoptionen": []},
+            "mein_stammsitz": {"bauten": [], "ausbauoptionen": []}})
+        names = {tool["name"] for tool in agent.available_tools()}
+        self.assertNotIn("company_choice", names)
+        self.assertNotIn("estate_choice", names)
+        self.assertIn("act", names)
+
     def test_wait_without_answer_counts_as_idle_even_after_long_delay(self):
         self.assertTrue(passive_wait_result({"gewartet_s": 20, "msg": "noch keine Antwort – tu etwas anderes"}))
         self.assertFalse(passive_wait_result({"gewartet_s": 20, "msg": "Nachricht erhalten"}))

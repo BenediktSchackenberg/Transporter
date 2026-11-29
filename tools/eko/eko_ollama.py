@@ -1470,6 +1470,10 @@ class Agent:
             current_estate = current.get("mein_stammsitz", {}) if isinstance(current, dict) else {}
             if not current_firm.get("transportchancen"):
                 available = [tool for tool in available if tool["name"] not in ("contract_choice", "accept_contract")]
+            if not company_choices(current_firm):
+                available = [tool for tool in available if tool["name"] != "company_choice"]
+            if not isinstance(current_estate, dict) or not current_estate.get("entscheidungsoptionen"):
+                available = [tool for tool in available if tool["name"] != "estate_choice"]
             if not mining_choices(current_firm):
                 available = [tool for tool in available if tool["name"] != "mining_choice"]
             if not growth_choices(current_firm, current_growth):
