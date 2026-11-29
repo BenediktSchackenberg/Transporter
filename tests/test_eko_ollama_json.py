@@ -27,6 +27,15 @@ class Response:
 
 
 class JsonToolFallbackTest(unittest.TestCase):
+    def test_estate_choice_text_key_is_mapped_only_when_unique(self):
+        choices = [
+            {"art": "turm", "feld": 0, "zweck": "Wachturm"},
+            {"art": "turm", "feld": 2, "zweck": "Wachturm"},
+        ]
+        self.assertEqual(eko_ollama.estate_choice_index("turm_feld_0", choices), 0)
+        self.assertEqual(eko_ollama.estate_choice_index("1", choices), 1)
+        self.assertEqual(eko_ollama.estate_choice_index("Wachturm", choices), -1)
+
     def test_contract_choice_uses_fresh_visible_ids(self):
         agent = object.__new__(eko_ollama.Agent)
         agent.args = SimpleNamespace(rolle="unternehmer")

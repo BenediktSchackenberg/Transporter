@@ -582,6 +582,26 @@ def estate_choices(estate, firm):
     return result
 
 
+def estate_choice_index(candidate, choices):
+    """Accept a unique estate design key when a local model sends it instead of its number."""
+    if isinstance(candidate, bool):
+        return -1
+    if isinstance(candidate, int):
+        return candidate
+    if not isinstance(candidate, str):
+        return -1
+    value = candidate.strip().casefold()
+    if not value:
+        return -1
+    if value.isdecimal():
+        return int(value)
+    matches = [i for i, choice in enumerate(choices) if isinstance(choice, dict) and value in (
+        "%s_feld_%s" % (str(choice.get("art", "")).casefold(), choice.get("feld", "")),
+        str(choice.get("zweck", "")).strip().casefold(),
+    )]
+    return matches[0] if len(matches) == 1 else -1
+
+
 def company_choices(firm):
     """Reale, finanzierte Expansion; das Modell waehlt die Investition selbst."""
     if not isinstance(firm, dict):
@@ -1100,7 +1120,7 @@ class Agent:
                 current = compact_obs(self.world.observe())
                 estate = current.get("mein_stammsitz", {}) if isinstance(current, dict) else {}
                 choices = estate.get("entscheidungsoptionen", []) if isinstance(estate, dict) else []
-                index = a.get("candidate", -1)
+                index = estate_choice_index(a.get("candidate", -1), choices)
                 if not isinstance(index, int) or index < 0 or index >= len(choices):
                     return {"ok": False, "msg": "Ausbauoption nicht mehr aktuell. Beobachte erneut.", "entscheidungsoptionen": choices}
                 choice = choices[index]
@@ -1543,8 +1563,8 @@ class Agent:
         menu = []
         for tool in available:
             params = tool["parameters"]
-            fields = [key + ("" if key in params.get("required", []) else "?")
-                      for key in params.get("properties", {})]
+            fields = [key + ":" + str(spec.get("type", "Wert")) + ("" if key in params.get("required", []) else "?")
+                      for key, spec in params.get("properties", {}).items()]
             purpose = ("Weltaktion mit type und data; z.B. LKW, Siedlung, Firma, Amt, MoveTo oder Rest"
                        if tool["name"] == "act" else tool["description"][:150])
             menu.append("%s(%s): %s" % (tool["name"], ", ".join(fields), purpose))
@@ -1573,6 +1593,8 @@ class Agent:
                       "Wähle nach deinem eigenen Ziel eine Handlung. Die Welt nennt Folgen und Voraussetzungen, aber keine Pflichtreihenfolge.\n" +
                       "Waehle genau eine konkrete naechste Handlung aus dieser Werkzeugliste:\n" +
                       "\n".join(menu) +
+                      "\nBei allen *_choice-Werkzeugen ist candidate die ganze Zahl aus entscheidungsoptionen (ab 0). "
+                      "Schreibe keine Bezeichnung in candidate.\n" +
                       "\nAntworte ausschliesslich als JSON nach diesem Schema: " + json.dumps(schema) +
                       '. Beispiel: {"tool":"act","arguments":{"type":"LKW","data":{"ziel":[202,269]}}}. '
                       "In arguments stehen nur die Werte der Felder des gewaehlten Werkzeugs; keine Feldnamenliste oder Beschreibung. "
