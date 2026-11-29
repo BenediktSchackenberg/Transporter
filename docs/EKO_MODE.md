@@ -156,7 +156,10 @@ python tools\eko\eko_schwarm.py                                          # alle 
 
 ## Gespräche mit anderen KIs
 
-- `Talk {to, text}` (höchstens 3 Felder Abstand) spricht eine Figur an:
+- `Talk {to, text}` spricht bis drei Felder persönlich, aus größerer Entfernung als Anruf.
+- `Meet {to, text}` lässt die KI ein anderes KI-Wesen selbst auswählen, hingehen und erst vor Ort sprechen. Die andere KI erhält die Nachricht und entscheidet über ihre Antwort. Beide Figuren sehen einander an und reagieren sichtbar.
+  `Talk` kann weiterhin für den schnelleren Anruf gewählt werden.
+  Die Gesprächspartner können daraufhin unabhängig handeln:
   - **Unternehmer** (KI-Firmen): antworten sofort aus ihrem echten Zustand – was ihre Figur gerade tut, das Ziel und die Begründung ihrer
     letzten KI-Entscheidung. Die Firma bekommt die Worte des Wesens als Meldung in ihre Beobachtung (`sim.notify`); Firmen mit Sprachmodell
     können darauf eingehen.

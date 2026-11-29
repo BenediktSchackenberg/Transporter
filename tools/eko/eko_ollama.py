@@ -157,7 +157,8 @@ TOOLS = [
      "parameters": {"type": "object", "properties": {"voll": {"type": "boolean"}}}},
     {"name": "act", "description": "Eine Handlung in der Welt. type: MoveTo {tile:[x,y]}, Stop {}, Pickup {material, count} am "
      "Bauhof oder Pickup {block:[x,y,z]} oder Pickup {job} (Kisten eines Botengangs abholen), Place {block:[x,y,z], material?}, "
-     "Say {text}, Talk {to, text} (mit einer Figur oder einem Wesen in der Nähe reden, höchstens 3 Felder; Unternehmer antworten), "
+     "Say {text}, Talk {to, text} (aus der Ferne anrufen oder aus höchstens 3 Feldern sprechen), "
+     "Meet {to, text} (ein anderes KI-Wesen persönlich besuchen: begehbaren Weg laufen, erst vor Ort sprechen; du wählst selbst, wen und warum), "
      "Inspect {target_id} (sichtbares Gebäude, Wesen, Unternehmer oder Grundstück G… genauer ansehen; ändert nichts), "
      "Fahrt {tile: [x, y]} oder Fahrt {ziel: Name} (Fahrdienst: 5-mal so schnell wie zu Fuß, 1 € je Feld – für weite Wege), "
      "Attack {ziel, waffe} (Ziel: ein Wesen, ein Gebäude per Name oder building_<id>, ein Fahrzeug fahrzeug_<id>) oder Attack {waffe, feld} "
@@ -184,7 +185,7 @@ TOOLS = [
      "Einrichtung (bett, ladestation, tisch, lampe, ...) kaufst du mit Pickup am Bauhof, Preise in material_preise. "
      "Blockraster: 4x4 Blöcke je Feld, z = Schicht ab 0.",
      "parameters": {"type": "object", "properties": {
-         "type": {"type": "string", "enum": ["MoveTo", "Stop", "Pickup", "Place", "Say", "Talk", "Inspect", "Attack", "Give", "Bauwerk", "Bauplan", "Tor", "Fahrt", "Ziel", "ZielStand", "AcceptJob", "Deliver", "BuyPlot", "OrderHouse", "Rest", "FoundCompany", "Firma", "MoveIn", "Amt", "Ablauf", "Siedlung", "Bauen", "LKW"]},
+         "type": {"type": "string", "enum": ["MoveTo", "Stop", "Pickup", "Place", "Say", "Talk", "Meet", "Inspect", "Attack", "Give", "Bauwerk", "Bauplan", "Tor", "Fahrt", "Ziel", "ZielStand", "AcceptJob", "Deliver", "BuyPlot", "OrderHouse", "Rest", "FoundCompany", "Firma", "MoveIn", "Amt", "Ablauf", "Siedlung", "Bauen", "LKW"]},
          "data": {"type": "object", "description": "Parameter der Handlung, z. B. {\"tile\": [30, 12], \"warum\": \"Hafen erkunden\"}. "
                   "warum (kurz) ist bei jeder Handlung erlaubt und wird im Spiel angezeigt. Die Antwort hat status: laeuft, abgeschlossen, gescheitert oder doppelt."}},
          "required": ["type", "data"]}},
@@ -860,7 +861,7 @@ class Agent:
         base = base.replace("${NAME}", self.args.name).replace("${WORKSPACE}", "deinem Arbeitsordner").replace("${BASE}", self.world.base)
         # Der Zugang laeuft hier ueber Werkzeuge statt curl: die letzten beiden Zeilen ersetzen
         lines = [ln for ln in base.splitlines() if "HTTP" not in ln and "api.md" not in ln and "curl" not in ln]
-        lines.append("Du bist bereits in der Welt angemeldet. Andere Figuren und Wesen kannst du mit act Talk ansprechen; "
+        lines.append("Du bist bereits in der Welt angemeldet. Andere KI-Wesen kannst du mit act Meet persönlich besuchen oder mit act Talk anrufen; "
                      "was in deiner Nähe gesagt wird, steht in observe unter gehoert. Du handelst nur über deine Werkzeuge: observe, act, wait, "
                      "list_files, read_file, write_file, append_memory. Antworte kurz; denke in Taten.")
         lines.append("\nBeschreibung deiner Welt:\n" + self.world.api_md().split("## Endpunkte")[0])

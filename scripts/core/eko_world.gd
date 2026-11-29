@@ -410,6 +410,10 @@ func update(dt: float) -> void:
 				b["faehrt"] = false
 		if float(b.say_left) > 0.0:
 			b.say_left = maxf(0.0, float(b.say_left) - dt)
+		if float(b.get("encounter_left", 0.0)) > 0.0:
+			b.encounter_left = maxf(0.0, float(b.encounter_left) - dt)
+		if b.has("meeting"):
+			_meeting_tick(b)
 		_feel_tick(b, dt)
 		if float(b.get("rest_left", 0.0)) > 0.0:
 			b.rest_left = maxf(0.0, float(b.rest_left) - dt)
@@ -468,13 +472,13 @@ func _restore_savings(b: Dictionary) -> void:
 
 
 # ------------------------------------------------------------------ Handlungen
-const ACTIONS := ["MoveTo", "Stop", "Pickup", "Place", "Say", "Talk", "Inspect", "Attack", "Give", "Bauwerk", "Tor", "Bauplan", "Fahrt",
+const ACTIONS := ["MoveTo", "Stop", "Pickup", "Place", "Say", "Talk", "Meet", "Inspect", "Attack", "Give", "Bauwerk", "Tor", "Bauplan", "Fahrt",
 	"AcceptJob", "Deliver", "BuyPlot", "OrderHouse", "Rest", "FoundCompany", "Firma", "MoveIn", "Amt", "Ziel", "ZielStand", "Merke", "Ablauf", "Siedlung", "Bauen", "LKW", "Rammen"]
 ## Namen, unter denen Modelle eine Handlung aufrufen (Partie 16.11.: Buergermeisterin rief "mein_amt" statt "Amt" auf – so heisst ihre Lage).
 const ACTION_ALIASES := {"mein_amt": "Amt", "office": "Amt", "amt_aktion": "Amt", "meine_firma": "Firma", "company": "Firma", "firm": "Firma",
 	"bauen": "Bauen", "arbeiten": "Bauen", "build": "Bauen", "work": "Bauen", "lkw": "LKW", "truck": "LKW", "lastwagen": "LKW",
 	"gruenden": "Siedlung", "gründen": "Siedlung", "siedlung_gruenden": "Siedlung", "found_town": "Siedlung", "settle": "Siedlung",
-	"rammen": "Rammen", "ram": "Rammen", "ramm": "Rammen", "move": "MoveTo", "goto": "MoveTo", "gehe": "MoveTo", "sprich": "Talk", "sage": "Say", "anrufen": "Talk", "call": "Talk"}
+	"rammen": "Rammen", "ram": "Rammen", "ramm": "Rammen", "move": "MoveTo", "goto": "MoveTo", "gehe": "MoveTo", "sprich": "Talk", "sage": "Say", "anrufen": "Talk", "call": "Talk", "treffen": "Meet", "besuchen": "Meet", "meet": "Meet"}
 
 
 ## Handlungsname tolerant lesen: Gross-/Kleinschreibung egal, bekannte Ersatznamen; Unbekanntes bleibt unveraendert (Fehlermeldung).
@@ -530,10 +534,12 @@ func input(name: String, type: String, data: Dictionary, from_plan := false) -> 
 				type = "Rest"   # 19.11.: Petra/Thomas {type: act, data: {warum: "schlafen gehen" / "Akku laden"}}
 	if arms.is_out(b) and type not in ["Inspect"]:
 		return {"ok": false, "status": "gescheitert", "msg": arms.out_msg(b)}
-	if b.has("im_lkw") and type in ["MoveTo", "Pickup", "Place", "Bauen", "Attack", "Fahrt", "Siedlung", "LKW", "MoveIn", "Rammen"]:
+	if b.has("im_lkw") and type in ["MoveTo", "Meet", "Pickup", "Place", "Bauen", "Attack", "Fahrt", "Siedlung", "LKW", "MoveIn", "Rammen"]:
 		return {"ok": false, "msg": "Du sitzt im LKW und fährst noch – warte, bis du ankommst (wait bis: \"ankunft\"). Denken, Reden, Firma und Bauwerk-Aufträge gehen auch unterwegs."}
-	if type in ["MoveTo", "Fahrt", "LKW", "Pickup", "Stop", "Siedlung"] and b.has("baut"):
+	if type in ["MoveTo", "Meet", "Fahrt", "LKW", "Pickup", "Stop", "Siedlung"] and b.has("baut"):
 		b.erase("baut")   # wer weggeht, baut nicht mehr
+	if type in ["MoveTo", "Fahrt", "LKW", "Stop", "Siedlung", "Ablauf", "Talk"] and b.has("meeting"):
+		b.erase("meeting")   # eine neue Reise ersetzt die Verabredung
 	if not from_plan and type in ["MoveTo", "Stop", "Pickup", "Place", "Ablauf"] and not (b.get("ablauf", []) as Array).is_empty():
 		b.ablauf = []   # eine direkte Handlung ersetzt einen laufenden Ablauf
 		_event(b, "bricht den laufenden Ablauf ab")
@@ -579,6 +585,8 @@ func input(name: String, type: String, data: Dictionary, from_plan := false) -> 
 			r = say(name, str(data.get("text", "")))
 		"Talk":
 			r = _talk(b, str(data.get("to", "")), str(data.get("text", "")))
+		"Meet":
+			r = _meet(b, str(data.get("to", "")), str(data.get("text", "")))
 		"AcceptJob":
 			r = _accept_job(b, str(data.get("job", "")))
 		"Deliver":
@@ -629,7 +637,7 @@ func input(name: String, type: String, data: Dictionary, from_plan := false) -> 
 	if not bool(r.ok):
 		_event(b, "Fehlschlag %s: %s" % [type, r.msg])
 	if not r.has("status"):   # angenommen != abgeschlossen: Bewegung laeuft, bis du.unterwegs false ist
-		r["status"] = "gescheitert" if not bool(r.ok) else ("laeuft" if type == "MoveTo" else "abgeschlossen")
+		r["status"] = "gescheitert" if not bool(r.ok) else ("laeuft" if type == "MoveTo" or type == "Meet" and b.has("meeting") else "abgeschlossen")
 	if type != "Merke":
 		_decide(b, type, warum if warum != "" or type != "Inspect" else "untersucht %s" % str(data.get("target_id", "")), r)
 	# Viel geredet, wenig getan (Partie 16.11.: ein Viertel aller Handlungen waren Gespraeche ueber ein erfundenes Angebot):
@@ -713,7 +721,7 @@ func inspect(b: Dictionary, target: String) -> Dictionary:
 		var job := "Bürgermeister" if int(o.get("amt", -1)) >= 0 else ("Unternehmer (%s)" % sim.company(active_firm(o)).company_name if active_firm(o) >= 0 else "freies Wesen")
 		return {"ok": true, "msg": "Du siehst dir %s an." % target, "ziel": {"art": "wesen", "name": target, "gestalt": o.art, "rolle": job,
 			"traegt": o.held, "sagt": o.say if float(o.say_left) > 0.0 else "", "unterwegs": not (o.mover as Mover).arrived(),
-			"interaktionen": ["Talk {to: \"%s\", text} (höchstens %d Felder)" % [target, TALK_REACH]]}}
+			"interaktionen": ["Talk {to: \"%s\", text} (Anruf oder Nähe)" % target, "Meet {to: \"%s\", text} (hingehen und persönlich reden)" % target]}}
 	for c in sim.companies:
 		if c.player_name == target or c.company_name == target:
 			var at: Vector2i = sim.avatars[c.id].tile()
@@ -1479,6 +1487,8 @@ func _body_tick() -> void:
 ## niemand mehr). Buergermeister -> Unternehmer der eigenen Stadt (sonst irgendeiner), Unternehmer -> Buergermeister ihrer Stadt
 ## bzw. abwechselnd ein anderer Unternehmer (Kooperation).
 func _contact_hint(b: Dictionary, cid: int) -> String:
+	if b.has("meeting"):
+		return ""
 	if float(sim.game_min) - float(b.get("kontakt_min", -1.0e9)) < GameCalendar.days_to_min(1):
 		return ""
 	var k := int(b.get("amt", -1))
@@ -1497,7 +1507,7 @@ func _contact_hint(b: Dictionary, cid: int) -> String:
 			if str(p.status) in ["beschlossen", "ausgeschrieben", "beauftragt", "laufend"]:
 				prj = " (z. B. %s %s, %s)" % [p.id, str(p.get("name", p.get("kind", ""))), p.status]
 				break
-		return "Kontakt: Sprich Unternehmer %s (%s) an – was braucht die Firma in %s, was plant die Stadt%s? Talk {to: \"%s\", text: ...}." % [
+		return "Kontakt: Sprich Unternehmer %s (%s) an – was braucht die Firma in %s, was plant die Stadt%s? Meet {to: \"%s\", text: ...} für einen Besuch oder Talk für einen Anruf." % [
 			firms[0][0], firms[0][1].company_name, sim.towns.name_of(k), prj, firms[0][0]]
 	if cid < 0:
 		return ""
@@ -1513,11 +1523,11 @@ func _contact_hint(b: Dictionary, cid: int) -> String:
 			other.append([n, c.id])
 	var turn := int(float(sim.game_min) / GameCalendar.days_to_min(1)) % 2
 	if mayor_name != "" and (turn == 0 or other.is_empty()):
-		return "Kontakt: Bürgermeister %s (%s) – frag nach Bauprojekten, Anträgen oder Transporten der Stadt: Talk {to: \"%s\", text: ...}." % [
+		return "Kontakt: Bürgermeister %s (%s) – frag nach Bauprojekten, Anträgen oder Transporten der Stadt: Meet {to: \"%s\", text: ...} für einen Besuch oder Talk für einen Anruf." % [
 			mayor_name, sim.towns.name_of(town), mayor_name]
 	if not other.is_empty():
 		var o: Array = other[int(float(sim.game_min) / GameCalendar.days_to_min(1)) % other.size()]
-		return "Kontakt: Unternehmer %s – Aufträge teilen, Fahrzeuge vermieten oder zusammenarbeiten: Talk {to: \"%s\", text: ...} oder Firma {aktion: {action: \"propose_cooperation\", to: %d}}." % [
+		return "Kontakt: Unternehmer %s – Aufträge teilen, Fahrzeuge vermieten oder zusammenarbeiten: Meet {to: \"%s\", text: ...} für einen Besuch, Talk für einen Anruf oder Firma {aktion: {action: \"propose_cooperation\", to: %d}}." % [
 			o[0], o[0], int(o[1])]
 	return ""
 
@@ -1872,6 +1882,86 @@ func _chat(von: String, an: String, text: String, at: Vector2i) -> void:
 		chat = chat.slice(-MAX_CHAT)
 
 
+## Die KI waehlt selbst, wen sie besuchen will. Nur die Wegsuche und das Treffen werden ausgefuehrt.
+## Der Zielcharakter behaelt seine eigenen Aufgaben und darf sich weiterbewegen.
+func _meet(b: Dictionary, to: String, text: String) -> Dictionary:
+	text = text.strip_edges().left(200)
+	if to == "" or text == "":
+		return {"ok": false, "msg": "Meet braucht to (Name eines anderen Wesens) und text."}
+	if to == str(b.name) or not beings.has(to):
+		return {"ok": false, "msg": "Meet braucht ein anderes Wesen aus andere_wesen. Für Firmenkontakte nutze Talk."}
+	if b.has("meeting") and str(b.meeting.to) == to and str(b.meeting.text) == text:
+		return {"ok": true, "status": "laeuft", "msg": "Du bist bereits auf dem Weg zu %s." % to}
+	b.erase("meeting")
+	var o: Dictionary = beings[to]
+	if _dist(tile_of(b), tile_of(o)) <= 1:
+		var here: Array[Vector2i] = [tile_of(b)]
+		(b.mover as Mover).set_path(here)
+		return _talk(b, to, text)
+	var path := _meeting_path(tile_of(b), tile_of(o))
+	if path.is_empty():
+		return {"ok": false, "msg": "Kein begehbarer Weg zu %s. Ein Anruf mit Talk bleibt möglich." % to}
+	(b.mover as Mover).set_path(path)
+	b["faehrt"] = false
+	b["meeting"] = {"to": to, "text": text, "attempts": 0}
+	return {"ok": true, "status": "laeuft", "msg": "Du gehst zu %s (%d Felder). Bei Ankunft sprichst du persönlich." % [to, path.size() - 1]}
+
+
+func _meeting_path(from: Vector2i, target: Vector2i) -> Array[Vector2i]:
+	var best: Array[Vector2i] = []
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			var cell := target + Vector2i(dx, dy)
+			if not sim.city.inside(cell) or sim.nav.walk.is_point_solid(cell):
+				continue
+			var path: Array[Vector2i] = sim.nav.walk_path(from, cell)
+			if not path.is_empty() and path[-1] == cell and (best.is_empty() or path.size() < best.size()):
+				best = path
+	return best
+
+
+func _meeting_tick(b: Dictionary) -> void:
+	var pending: Dictionary = b.meeting
+	var to := str(pending.to)
+	if not beings.has(to) or float(b.get("out_left", 0.0)) > 0.0 or b.has("im_lkw"):
+		_meeting_finish(b, "gescheitert", "Treffen mit %s abgebrochen." % to)
+		return
+	var o: Dictionary = beings[to]
+	if _dist(tile_of(b), tile_of(o)) <= 1:
+		var here: Array[Vector2i] = [tile_of(b)]
+		(b.mover as Mover).set_path(here)
+		var result := _talk(b, to, str(pending.text))
+		var label := "trifft %s: " % to if result.ok else "erreicht %s ohne Gespräch: " % to
+		_meeting_finish(b, "abgeschlossen" if result.ok else "gescheitert", label + str(result.msg).left(90))
+		return
+	if not (b.mover as Mover).arrived():
+		return
+	if int(pending.attempts) >= 3:
+		_meeting_finish(b, "gescheitert", "konnte %s nicht persönlich treffen; der Weg oder die Figur hat sich verändert" % to)
+		return
+	var path := _meeting_path(tile_of(b), tile_of(o))
+	if path.is_empty() or path.size() <= 1:
+		_meeting_finish(b, "gescheitert", "findet keinen begehbaren Weg zu %s" % to)
+		return
+	pending.attempts = int(pending.attempts) + 1
+	b.meeting = pending
+	(b.mover as Mover).set_path(path)
+
+
+func _meeting_finish(b: Dictionary, status: String, message: String) -> void:
+	b.erase("meeting")
+	var decision: Dictionary = b.get("entscheidung", {})
+	if str(decision.get("aktion", "")) == "Meet":
+		decision["status"] = status
+		decision["ergebnis"] = message.left(120)
+		decision["ms"] = Time.get_ticks_msec()
+		b["entscheidung"] = decision
+	_event(b, message)
+	changed.emit()
+
+
 ## Gespraech mit einer Figur in der Naehe: einem anderen Wesen (bekommt es als Ereignis und hoert es) oder einem Unternehmer.
 ## Unternehmer antworten aus ihrem echten Zustand (Ziel und Begruendung der letzten KI-Entscheidung); Firmen mit Sprachmodell
 ## sehen die Worte als Meldung in ihrer Beobachtung (sim.notify).
@@ -1905,6 +1995,10 @@ func _talk(b: Dictionary, to: String, text: String) -> Dictionary:
 			return {"ok": true, "msg": "%s ist weit weg – du hast angerufen; %s hat es gehört und kann antworten. Ihr könnt per Anruf weiterreden (Talk), dafür müsst ihr euch nicht treffen." % [to, to]}
 		_chat(b.name, to, text, t)
 		_event(o, "%s sagt zu dir: %s" % [b.name, text])
+		b["encounter_with"] = to
+		b["encounter_left"] = SAY_SECONDS
+		o["encounter_with"] = str(b.name)
+		o["encounter_left"] = SAY_SECONDS
 		return {"ok": true, "msg": "%s hat es gehoert und kann antworten." % to}
 	for c in sim.companies:
 		if str(c.player_name) == to or str(c.company_name) == to:
@@ -2020,6 +2114,7 @@ func observe(name: String) -> Dictionary:
 	return {"ok": true,
 		"du": {"name": name, "feld": [t.x, t.y], "unterwegs": not m.arrived() or b.has("im_lkw"), "im_lkw": b.has("im_lkw"),   # 17.11.: im LKW galt man als angekommen - wait bis ankunft kehrte sofort zurueck
 			"ziel": [m.goal.x, m.goal.y] if not m.arrived() else null,
+			"besuch": str(b.meeting.to) if b.has("meeting") else "",
 			"traegt": b.held, "tragkraft": CARRY, "am_bauhof": _at_source(b), "nachrichten": int(b.get("inbox", 0))},
 		"naechste_schritte": next_steps(b),
 		"dringlichkeit": urgency(b),
@@ -3831,6 +3926,8 @@ func to_dict() -> Dictionary:
 			"startkapital": bool(b.get("startkapital", false))}
 		if b.has("fracht_auftrag"):
 			saved["fracht_auftrag"] = b.fracht_auftrag
+		if b.has("meeting"):
+			saved["meeting"] = b.meeting
 		bs.append(saved)
 	return {"blocks": bl, "beings": bs, "chat": chat, "jobs": jobs, "next_job": _next_job, "houses": houses, "arms": arms.to_dict(), "estates": estates.to_dict(), "homes": homes.to_dict(), "conflict": conflict.to_dict(),
 		"towns_funded": towns_funded, "progress_history": progress_history}
@@ -3853,6 +3950,8 @@ func from_dict(d: Dictionary) -> void:
 				b[k] = e[k]
 		if e.get("fracht_auftrag", {}) is Dictionary and not (e.get("fracht_auftrag", {}) as Dictionary).is_empty():
 			b["fracht_auftrag"] = e.fracht_auftrag
+		if e.get("meeting", {}) is Dictionary and not (e.get("meeting", {}) as Dictionary).is_empty():
+			b["meeting"] = e.meeting
 	chat = d.get("chat", [])
 	jobs = d.get("jobs", {})
 	_next_job = int(d.get("next_job", 1))

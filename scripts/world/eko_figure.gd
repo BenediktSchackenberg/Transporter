@@ -34,6 +34,8 @@ static func draw(n: CanvasItem, b: Dictionary, ctx: Dictionary) -> void:
 	var act: String = ctx.action
 	var step := sin(ms / 110.0) if walking else 0.0
 	var bob := (absf(step) * -1.0) if walking else (-1.0 if (ms / 900) % 2 == 0 else 0.0)   # Gehen: Wippen, Stehen: Atmen
+	if bool(ctx.reacting):
+		bob -= absf(sin(ms / 180.0))   # kleine, komische Schreckreaktion auf ein Gegenueber
 	var sit := 4.0 if resting else 0.0
 	var y0 := bob + sit
 	# Beine
@@ -117,6 +119,11 @@ static func draw(n: CanvasItem, b: Dictionary, ctx: Dictionary) -> void:
 		_px(n, front_x, -20 + y0, 2, 5, arm_col)
 		n.draw_arc(Vector2(front_x + 3 * f, -22 + y0), 2.5, 0.0, TAU, 10, Color("#8a6d3b"), 1.0)
 		n.draw_circle(Vector2(front_x + 3 * f, -22 + y0), 1.8, Color(0.7, 0.9, 1.0, 0.6))
+	elif bool(ctx.encounter):   # sichtbares Winken, wenn sich zwei Wesen treffen
+		_px(n, back_x, -15 + y0, 2, 6, arm_col)
+		var wave := int(round(sin(ms / 120.0) * 2.0))
+		_px(n, front_x, -21 + y0 + wave, 2, 7, arm_col)
+		_px(n, front_x, -23 + y0 + wave, 2, 2, hand)
 	elif bool(ctx.talking):   # Geste beim Reden
 		_px(n, back_x, -15 + y0, 2, 6, arm_col)
 		var g := int(round(sin(ms / 160.0) * 2.0))
@@ -151,23 +158,34 @@ static func draw(n: CanvasItem, b: Dictionary, ctx: Dictionary) -> void:
 			"atom":
 				_px(n, wx - 1, -12 + y0, 4, 4, Color("#4b5320"))
 				_px(n, wx, -11 + y0, 2, 2, Color("#f2e600"))
-	# Kopf
-	_px(n, -4, -24 + y0, 8, 8, L.skin)
-	_px(n, (3 if f > 0 else -4), -24 + y0, 1, 8, L.skin.darkened(0.15))
+	# Etwas breiterer Kopf: Augen und Brauen bleiben auch im Kartenmassstab lesbar.
+	_px(n, -5, -25 + y0, 10, 9, L.skin)
+	_px(n, (4 if f > 0 else -5), -25 + y0, 1, 9, L.skin.darkened(0.15))
 	var blink := (ms / 120) % 28 == 0
-	var ex := 1 if f > 0 else -2
+	var glance := 1 if f > 0 else -1
+	var reacting: bool = ctx.reacting
+	var talking: bool = ctx.talking
+	# Asymmetrische Brauen geben der Figur einen fragenden, leicht komischen Ausdruck.
+	_px(n, -4, -24 + y0 - (1 if reacting else 0), 3, 1, L.hair.darkened(0.25))
+	_px(n, 1, -24 + y0 + (1 if reacting else 0), 3, 1, L.hair.darkened(0.25))
 	if resting or blink:
-		_px(n, ex - 1, -20 + y0, 2, 1, OUTLINE)
-		_px(n, ex + 2, -20 + y0, 1, 1, OUTLINE)
+		_px(n, -4, -21 + y0, 3, 1, OUTLINE)
+		_px(n, 1, -21 + y0, 3, 1, OUTLINE)
 	else:
-		_px(n, ex - 1, -21 + y0, 1, 2, OUTLINE)
-		_px(n, ex + 2, -21 + y0, 1, 2, OUTLINE)
+		_px(n, -4, -22 + y0, 3, 3 if reacting else 2, Color.WHITE)
+		_px(n, 1, -22 + y0, 3, 3 if reacting else 2, Color.WHITE)
+		_px(n, -2 if f > 0 else -4, -21 + y0, 1, 2, OUTLINE)
+		_px(n, 3 if f > 0 else 1, -21 + y0, 1, 2, OUTLINE)
 	if bool(L.glasses):
-		_px(n, ex - 2, -21 + y0, 6, 1, Color(0.2, 0.2, 0.25, 0.8))
-	var mouth_open := bool(ctx.talking) and (ms / 140) % 2 == 0
-	_px(n, ex, -18 + y0, 2, 2 if mouth_open else 1, Color("#7a2e2e"))
+		_px(n, -5, -22 + y0, 10, 1, Color(0.2, 0.2, 0.25, 0.8))
 	if bool(L.beard):
-		_px(n, -3, -18 + y0, 6, 2, L.hair)
+		_px(n, -3, -17 + y0, 6, 1, L.hair)
+	_px(n, -5, -19 + y0, 1, 1, Color("#ed9a92"))
+	_px(n, 4, -19 + y0, 1, 1, Color("#ed9a92"))
+	var mouth_open := (talking and (ms / 140) % 2 == 0) or reacting
+	_px(n, -1 + glance, -19 + y0, 2, 2 if mouth_open else 1, Color("#7a2e2e"))
+	if not mouth_open and bool(ctx.encounter):
+		_px(n, 1 + glance, -18 + y0, 1, 1, Color("#7a2e2e"))   # schiefes Grinsen
 	# Haare / Kopfbedeckung
 	if armor > 0.0:
 		_px(n, -5, -26 + y0, 10, 3, Color("#8a939c"))

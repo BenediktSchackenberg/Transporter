@@ -461,10 +461,11 @@ class BeingNode:
 	## Zustand fuer die Figur: Blickrichtung aus der Bewegung, Taetigkeit aus der letzten Handlung (frisch, ca. 2,5 s).
 	func _ctx(b: Dictionary, ms: int) -> Dictionary:
 		var m: Mover = b.mover
-		var dx := float(m.pos.x) - _last_x
+		var screen_x := Iso.to_screen(m.pos).x
+		var dx := screen_x - _last_x
 		if absf(dx) > 0.05:
 			_facing = 1 if dx > 0.0 else -1
-		_last_x = float(m.pos.x)
+		_last_x = screen_x
 		var dec: Dictionary = b.get("entscheidung", {})
 		var act := str(dec.get("aktion", "")) if ms - int(dec.get("ms", 0)) < 2500 else ""
 		var A: EkoArms = sim.eko.arms
@@ -475,9 +476,16 @@ class BeingNode:
 				weapon = t
 				break
 		var role := "buergermeister" if int(b.get("amt", -1)) >= 0 else ("unternehmer" if sim.eko.active_firm(b) >= 0 else "frei")
+		var meeting := float(b.get("encounter_left", 0.0)) > 0.0 and sim.eko.beings.has(str(b.get("encounter_with", "")))
+		if meeting:
+			var other: Dictionary = sim.eko.beings[str(b.encounter_with)]
+			var gap := Iso.to_screen((other.mover as Mover).pos).x - screen_x
+			if absf(gap) > 1.0:
+				_facing = 1 if gap > 0.0 else -1
 		return {"ms": ms, "walking": not m.arrived(), "facing": _facing, "action": act, "out": float(b.get("out_left", 0.0)) > 0.0,
 			"custody": float(b.get("custody_left", 0.0)) > 0.0, "resting": float(b.get("rest_left", 0.0)) > 0.0 and m.arrived(),
 			"talking": float(b.get("say_left", 0.0)) > 0.0 and str(b.get("say", "")) != "" and not str(b.get("say", "")).begins_with("Zzz"),
+			"encounter": meeting, "reacting": meeting and float(b.get("say_left", 0.0)) <= 0.0,
 			"armor": A.armor_of(b), "weapon": weapon, "role": role, "carrying": not (b.held as Array).is_empty()}
 
 	func _draw() -> void:
@@ -518,6 +526,9 @@ class BeingNode:
 		else:
 			EkoFigure.draw(self, b, _ctx(b, ms))   # animierte Pixelfigur nach Taetigkeit
 		draw_set_transform(Vector2.ZERO)
+		if float(b.get("encounter_left", 0.0)) > 0.0 and float(b.get("say_left", 0.0)) <= 0.0:
+			var hop := -1.0 if (ms / 230) % 2 == 0 else 0.0
+			draw_string(ThemeDB.fallback_font, Vector2(8, head_top - 2 + hop), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#fff0a8"))
 		if nass > 40.0:   # Regentropfen laufen herunter
 			for i in 5:
 				var ph := fmod(ms / 600.0 + i * 0.37, 1.0)
@@ -609,11 +620,12 @@ class BeingNode:
 		var t := (ms / 120) % 6
 		draw_polyline(PackedVector2Array([scr.position + Vector2(0, 2), scr.position + Vector2(2, 2), scr.position + Vector2(3, 0.5 if t < 3 else 3.5),
 			scr.position + Vector2(4, 2), scr.position + Vector2(6, 2)]), beat, 0.6)
-		# Arme
+		# Arme: bei einer Begegnung winkt der kleine Roboter zurueck.
+		var meeting := float(b.get("encounter_left", 0.0)) > 0.0
 		draw_line(Vector2(-5, -11 + bob), Vector2(-8, -7 + bob), line, 1.2)
-		draw_line(Vector2(5, -11 + bob), Vector2(8, -7 + bob), line, 1.2)
+		draw_line(Vector2(5, -11 + bob), Vector2(8, (-17.0 if meeting else -7.0) + bob + (sin(ms / 130.0) if meeting else 0.0)), line, 1.2)
 		draw_circle(Vector2(-8, -7 + bob), 1.3, metal.darkened(0.15))
-		draw_circle(Vector2(8, -7 + bob), 1.3, metal.darkened(0.15))
+		draw_circle(Vector2(8, (-17.0 if meeting else -7.0) + bob + (sin(ms / 130.0) if meeting else 0.0)), 1.3, metal.darkened(0.15))
 		# Kopf
 		var head := Rect2(-6, -24 + bob, 12, 9)
 		draw_rect(head, metal.lightened(0.1))
@@ -627,8 +639,10 @@ class BeingNode:
 			if blink:
 				draw_line(Vector2(ex, -19.5 + bob), Vector2(ex + 1.8, -19.5 + bob), eye, 0.7)
 			else:
-				draw_rect(Rect2(ex, -21 + bob, 1.8, 2.6 if float(b.get("akku", 100.0)) > EkoWorld.LOW_AKKU else 1.4), eye)
+				draw_rect(Rect2(ex - (0.3 if meeting else 0.0), -21.5 + bob, 2.3 if meeting else 1.8, 3.2 if meeting else (2.6 if float(b.get("akku", 100.0)) > EkoWorld.LOW_AKKU else 1.4)), eye)
 				draw_rect(Rect2(ex + 0.3, -20.8 + bob, 0.6, 0.6), Color.WHITE)
+		if meeting:
+			draw_line(Vector2(-1.5, -17.3 + bob), Vector2(1.5, -17.3 + bob), Color("#6ff3ff"), 0.8)
 		draw_rect(Rect2(-5.6, -18.5 + bob, 1.2, 0.8), Color("#ff8fab"))                 # Wangen
 		draw_rect(Rect2(4.4, -18.5 + bob, 1.2, 0.8), Color("#ff8fab"))
 		# Antenne

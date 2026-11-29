@@ -16,6 +16,7 @@ func _initialize() -> void:
 	test_names.append("test_tourism_hotel")
 	test_names.append("test_tourism_venues")
 	test_names.append("test_eko_world")
+	test_names.append("test_eko_meeting")
 	test_names.append("test_eko_life")
 	test_names.append("test_eko_founder")
 	test_names.append("test_eko_feelings")
@@ -14144,6 +14145,54 @@ func test_route_kept_free() -> void:
 
 ## Eko-Modus (15.11.2026): freies Wesen ueber die Weltschnittstelle – beitreten, beobachten, Material holen, Bloecke mit Halt setzen,
 ## wieder aufnehmen, gehen, sprechen; Protokoll ohne Netzwerk (WorldServer.handle) und Speichern/Laden.
+func test_eko_meeting() -> void:
+	var s := region_sim(2)
+	var e: EkoWorld = s.eko
+	e.join("Mara")
+	e.join("Lumo", "roboter")
+	var a: Dictionary = e.beings.Mara
+	var b: Dictionary = e.beings.Lumo
+	var start := e.tile_of(a)
+	var distant := Vector2i(-1, -1)
+	for distance in range(7, 20):
+		for cell in [start + Vector2i(distance, 0), start + Vector2i(0, distance), start + Vector2i(-distance, 0), start + Vector2i(0, -distance)]:
+			if distant.x < 0 and s.city.inside(cell) and s.nav.walk_reachable(start, cell):
+				distant = cell
+	ok(distant.x >= 0, "erreichbare zweite Figur gefunden")
+	if distant.x < 0:
+		return
+	b.mover.pos = s.city.tile_center(distant)
+	var offered: Dictionary = e.input("Mara", "Meet", {"to": "Lumo", "text": "Komm, wir reden über unsere Städte."})
+	ok(offered.ok and offered.status == "laeuft" and a.has("meeting") and str(e.observe("Mara").du.besuch) == "Lumo",
+		"KI wählt persönliches Treffen und sieht das Besuchsziel in ihrer Beobachtung")
+	ok(int(b.get("inbox", 0)) == 0 and e.chat.is_empty(), "Gespräch wird vor der Ankunft nicht zugestellt")
+	var saved := Simulation.from_dict(JSON.parse_string(JSON.stringify(s.to_dict())))
+	ok(saved.eko.beings.Mara.has("meeting"), "Verabredung übersteht Speichern und Laden")
+	for i in 500:
+		if not saved.eko.beings.Mara.has("meeting"):
+			break
+		saved.eko.update(0.1)
+	ok(int(saved.eko.beings.Lumo.get("inbox", 0)) == 1 and not saved.eko.beings.Mara.has("meeting"),
+		"gespeichertes Treffen wird nach Laden zu Ende geführt")
+	for i in 500:
+		if not a.has("meeting"):
+			break
+		e.update(0.1)
+	ok(not a.has("meeting") and EkoWorld._dist(e.tile_of(a), e.tile_of(b)) <= 1 and str(a.entscheidung.status) == "abgeschlossen",
+		"Figur trifft ihr Gegenüber am begehbaren Weg und schließt die Aktion ab")
+	ok(int(b.get("inbox", 0)) == 1 and e.chat.size() == 1 and float(b.get("encounter_left", 0.0)) > 0.0,
+		"persönlicher Dialog und sichtbare Reaktion erst beim Treffen")
+	var again: Dictionary = e.input("Mara", "Meet", {"to": "Lumo", "text": "Komm, wir reden über unsere Städte."})
+	ok(not again.ok, "dieselbe unbeantwortete Frage wird nicht mehrfach zugestellt")
+	e.input("Lumo", "Talk", {"to": "Mara", "text": "Ja, lass uns zusammenarbeiten."})
+	b.mover.pos = s.city.tile_center(start)
+	var rescheduled: Dictionary = e.input("Mara", "Meet", {"to": "Lumo", "text": "Eine neue Frage."})
+	ok(rescheduled.ok and a.has("meeting"), "KI kann ein weiteres Treffen verabreden")
+	e.input("Mara", "Stop", {})
+	ok(not a.has("meeting"), "Stop beendet eine laufende Verabredung")
+	ok(EkoWorld.canonical_type("treffen") == "Meet", "deutscher Handlungsname wird erkannt")
+
+
 func test_eko_world() -> void:
 	var s := region_sim(2)
 	var E: EkoWorld = s.eko
