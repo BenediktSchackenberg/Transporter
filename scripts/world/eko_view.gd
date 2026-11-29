@@ -517,10 +517,14 @@ class BeingNode:
 			draw_rect(Rect2(-3, -16, 6, 2), Color("#222"))
 			draw_circle(Vector2(-7, 0), 2.2, Color("#222"))
 			draw_circle(Vector2(7, 0), 2.2, Color("#222"))
-		if kalt > 50.0:   # Zittern vor Kaelte
-			draw_set_transform(Vector2(sin(ms / 35.0) * 0.7, 0))
 		var robot := str(b.get("art", "mensch")) == "roboter"
-		var head_top := -30.0 if robot else -26.0
+		var head_top := -38.0 if robot else -40.0
+		var sprite_scale := 1.25   # Mimik und kleine Accessoires auch auf der normalen Karte lesbar
+		if _trans < 1.0:
+			var k2 := _trans if _trans_in else 1.0 - _trans
+			sprite_scale *= lerpf(1.0, 0.55, k2)
+		var shake := sin(ms / 35.0) * 0.7 if kalt > 50.0 else 0.0
+		draw_set_transform(Vector2(shake, 0), 0.0, Vector2.ONE * sprite_scale)
 		if robot:
 			_draw_robot(b)
 		else:
@@ -600,32 +604,43 @@ class BeingNode:
 	## Antenne mit pulsierendem Licht, mintgruener Koerper mit Herzschlag-Anzeige, kleine Arme, Kettenfahrwerk.
 	func _draw_robot(b: Dictionary) -> void:
 		var ms := Time.get_ticks_msec()
-		var metal := Color("#a8e6cf")
-		var line := Color("#2f5d50")
+		var L := EkoFigure.look(str(b.name))
+		var clock_ms := ms + int(float(L.phase) * 1000.0)
+		var metal := Color("#a8e6cf").lerp(Color(b.color).lightened(0.25), 0.28)
+		var line := metal.darkened(0.62)
 		var dark := Color("#263238")
 		var resting := float(b.get("rest_left", 0.0)) > 0.0
-		var bob := 0.0 if resting else sin(ms / 180.0) * 0.4 if not (b.mover as Mover).arrived() else 0.0
+		var moving := not (b.mover as Mover).arrived()
+		var bob := 0.0 if resting else sin(float(clock_ms) / (145.0 + float(L.gait) * 13.0)) * 0.9 if moving else sin(float(clock_ms) / 520.0) * 0.35
+		var talking := float(b.get("say_left", 0.0)) > 0.0 and str(b.get("say", "")) != ""
 		# Kettenfahrwerk
 		draw_rect(Rect2(-6, -4, 12, 4), dark)
 		for x in [-4.0, 0.0, 4.0]:
 			draw_circle(Vector2(x, -2), 1.4, Color("#78909c"))
+			if moving:
+				draw_rect(Rect2(x - 0.5 + float((clock_ms / 130) % 2), -3.0, 1, 1), L.accent)
 		# Koerper
 		var body := Rect2(-5, -14 + bob, 10, 10)
 		draw_rect(body, metal)
 		draw_rect(Rect2(body.position.x, body.position.y, 2, body.size.y), metal.lightened(0.25))
 		draw_rect(body, line, false, 0.8)
+		draw_rect(Rect2(-5, -7 + bob, 10, 2), Color(b.color).darkened(0.15))
+		if int(L.badge) % 2 == 0:
+			draw_rect(Rect2(3, -13 + bob, 1, 2), L.accent)
 		var scr := Rect2(-3, -12 + bob, 6, 4)
 		draw_rect(scr, Color("#10202a"))
 		var beat := Color("#7dff8a") if not resting else Color("#ffd166")
-		var t := (ms / 120) % 6
+		var t := (clock_ms / 120) % 6
 		draw_polyline(PackedVector2Array([scr.position + Vector2(0, 2), scr.position + Vector2(2, 2), scr.position + Vector2(3, 0.5 if t < 3 else 3.5),
 			scr.position + Vector2(4, 2), scr.position + Vector2(6, 2)]), beat, 0.6)
 		# Arme: bei einer Begegnung winkt der kleine Roboter zurueck.
 		var meeting := float(b.get("encounter_left", 0.0)) > 0.0
+		var idle_wave := not moving and not resting and fmod(float(clock_ms), 3800.0 + float(L.idle) * 190.0) < 700.0
+		var hand_up := meeting or idle_wave and int(L.idle) in [1, 3, 5]
 		draw_line(Vector2(-5, -11 + bob), Vector2(-8, -7 + bob), line, 1.2)
-		draw_line(Vector2(5, -11 + bob), Vector2(8, (-17.0 if meeting else -7.0) + bob + (sin(ms / 130.0) if meeting else 0.0)), line, 1.2)
+		draw_line(Vector2(5, -11 + bob), Vector2(8, (-17.0 if hand_up else -7.0) + bob + (sin(float(clock_ms) / 130.0) if hand_up else 0.0)), line, 1.2)
 		draw_circle(Vector2(-8, -7 + bob), 1.3, metal.darkened(0.15))
-		draw_circle(Vector2(8, (-17.0 if meeting else -7.0) + bob + (sin(ms / 130.0) if meeting else 0.0)), 1.3, metal.darkened(0.15))
+		draw_circle(Vector2(8, (-17.0 if hand_up else -7.0) + bob + (sin(float(clock_ms) / 130.0) if hand_up else 0.0)), 1.3, metal.darkened(0.15))
 		# Kopf
 		var head := Rect2(-6, -24 + bob, 12, 9)
 		draw_rect(head, metal.lightened(0.1))
@@ -633,21 +648,35 @@ class BeingNode:
 		draw_rect(head, line, false, 0.8)
 		var face := Rect2(-4.5, -22.5 + bob, 9, 6)
 		draw_rect(face, Color("#10202a"))
-		var blink := resting or (ms % 3400) < 140
-		var eye := Color("6ff3ff").lerp(Color("2a5560"), clampf((EkoWorld.LOW_AKKU - float(b.get("akku", 100.0))) / EkoWorld.LOW_AKKU, 0.0, 0.8))
+		var blink := resting or fmod(float(clock_ms), float(L.blink_ms)) < 140.0
+		var eye := Color("6ff3ff").lerp(L.accent, 0.35).lerp(Color("2a5560"), clampf((EkoWorld.LOW_AKKU - float(b.get("akku", 100.0))) / EkoWorld.LOW_AKKU, 0.0, 0.8))
 		for ex in [-2.8, 1.2]:
 			if blink:
 				draw_line(Vector2(ex, -19.5 + bob), Vector2(ex + 1.8, -19.5 + bob), eye, 0.7)
 			else:
 				draw_rect(Rect2(ex - (0.3 if meeting else 0.0), -21.5 + bob, 2.3 if meeting else 1.8, 3.2 if meeting else (2.6 if float(b.get("akku", 100.0)) > EkoWorld.LOW_AKKU else 1.4)), eye)
 				draw_rect(Rect2(ex + 0.3, -20.8 + bob, 0.6, 0.6), Color.WHITE)
-		if meeting:
-			draw_line(Vector2(-1.5, -17.3 + bob), Vector2(1.5, -17.3 + bob), Color("#6ff3ff"), 0.8)
+		if meeting and not talking:
+			draw_rect(Rect2(-1, -17.8 + bob, 2, 1.8), eye)   # ueberrascht
+		elif talking and (clock_ms / 145) % 2 == 0:
+			draw_rect(Rect2(-1, -17.8 + bob, 2, 1.5), eye)   # sprechender Bildschirmmund
+		else:
+			draw_line(Vector2(-1.5, -17.3 + bob), Vector2(1.5, -17.3 + bob), eye, 0.8)
 		draw_rect(Rect2(-5.6, -18.5 + bob, 1.2, 0.8), Color("#ff8fab"))                 # Wangen
 		draw_rect(Rect2(4.4, -18.5 + bob, 1.2, 0.8), Color("#ff8fab"))
-		# Antenne
-		draw_line(Vector2(0, -24 + bob), Vector2(0, -28 + bob), line, 0.8)
-		var pulse := 0.5 + 0.5 * sin(ms / 250.0)
-		var bulb := Color("#7dff8a").lerp(Color("#d4ffda"), pulse)
-		draw_circle(Vector2(0, -29 + bob), 2.6, Color(bulb.r, bulb.g, bulb.b, 0.25))
-		draw_circle(Vector2(0, -29 + bob), 1.3, bulb)
+		# Antenne, Ohr oder Doppelfuehler variieren mit dem Namen.
+		var pulse := 0.5 + 0.5 * sin(float(clock_ms) / 250.0)
+		var bulb: Color = L.accent.lerp(Color.WHITE, pulse * 0.45)
+		match int(L.accessory) % 3:
+			0:
+				draw_line(Vector2(0, -24 + bob), Vector2(0, -28 + bob), line, 0.8)
+				draw_circle(Vector2(0, -29 + bob), 2.6, Color(bulb.r, bulb.g, bulb.b, 0.25))
+				draw_circle(Vector2(0, -29 + bob), 1.3, bulb)
+			1:
+				for x in [-4.0, 4.0]:
+					draw_line(Vector2(x, -24 + bob), Vector2(x, -27 + bob), line, 0.8)
+					draw_circle(Vector2(x, -27 + bob), 1.2, bulb)
+			_:
+				draw_rect(Rect2(-7, -22 + bob, 2, 4), line)
+				draw_rect(Rect2(5, -22 + bob, 2, 4), line)
+				draw_circle(Vector2(7, -20 + bob), 1.1, bulb)

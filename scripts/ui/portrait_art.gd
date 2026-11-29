@@ -9,13 +9,9 @@ extends Control
 ## gesture:  jubeln | fluchen | grübeln | telefonieren | zuversichtlich | nervös | winken | schulterzucken | daumen_hoch | kaffee
 
 const GESTURES := ["jubeln", "fluchen", "grübeln", "telefonieren", "zuversichtlich", "nervös", "winken", "schulterzucken", "daumen_hoch", "kaffee"]
-const SKINS := [Color("f3d2b5"), Color("e8b98f"), Color("d29a6a"), Color("b07a4f"), Color("8a5a36"), Color("5e3b22")]
-const HAIRS := [Color("2a1c14"), Color("4a2e1c"), Color("7a4a26"), Color("b07a3a"), Color("d8b25a"), Color("c0502a"), Color("8a8a8a"), Color("e8e4dc"), Color("3a2a5a"), Color("1e3a5a")]
-const EYES := [Color("3a2a1c"), Color("2a4a7a"), Color("2a6a3a"), Color("5a5a5a")]
-const BGS := [Color("1d2440"), Color("23324a"), Color("2a2238"), Color("1f3a3a"), Color("3a2a22")]
-
 var seed_name := ""
 var color := Color("e07a2a")
+var temperament := ""
 var activity := "wartet"
 var gesture := ""
 var mood := 0.0
@@ -30,15 +26,11 @@ func _init() -> void:
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER   # quadratisch bleiben, auch in hohen Karten
 
 
-func setup(name_key: String, firm_color: Color) -> void:
+func setup(name_key: String, firm_color: Color, character: String = "") -> void:
 	seed_name = name_key
 	color = firm_color
-	var h := absi(hash(name_key))
-	var r := func(k: int, n: int) -> int: return absi(hash([h, k])) % n
-	_f = {"skin": SKINS[r.call(1, SKINS.size())], "hair": HAIRS[r.call(2, HAIRS.size())], "style": r.call(3, 8), "beard": r.call(4, 6),
-		"hat": r.call(5, 7), "glasses": r.call(6, 6), "earring": r.call(7, 5) == 0, "freckles": r.call(8, 5) == 0, "eye": EYES[r.call(9, EYES.size())],
-		"collar": r.call(10, 3), "tie": r.call(11, 4), "bg": BGS[r.call(12, BGS.size())], "brow": r.call(13, 3), "head_w": 10 + r.call(14, 3),
-		"phase": float(r.call(15, 100)) / 10.0}
+	temperament = character
+	_f = CharacterDesign.for_name(name_key)
 	_base = ImageTexture.create_from_image(_paint_base())
 	queue_redraw()
 
@@ -106,6 +98,13 @@ func _gesture_from_activity() -> String:
 			return "telefonieren"
 	if mood <= -0.6:
 		return "nervös"
+	if activity == "wartet" and fmod(_t + float(_f.phase), 7.5) < 1.8:
+		match temperament:
+			"kostenoptimierer": return "grübeln"
+			"wachstum": return "zuversichtlich"
+			"netzwerker": return "winken"
+			"risikospieler": return "schulterzucken"
+			"buergermeister": return "kaffee"
 	return ""
 
 

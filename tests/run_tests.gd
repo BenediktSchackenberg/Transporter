@@ -16,6 +16,7 @@ func _initialize() -> void:
 	test_names.append("test_tourism_hotel")
 	test_names.append("test_tourism_venues")
 	test_names.append("test_eko_world")
+	test_names.append("test_character_design")
 	test_names.append("test_eko_meeting")
 	test_names.append("test_eko_life")
 	test_names.append("test_eko_founder")
@@ -14145,6 +14146,25 @@ func test_route_kept_free() -> void:
 
 ## Eko-Modus (15.11.2026): freies Wesen ueber die Weltschnittstelle – beitreten, beobachten, Material holen, Bloecke mit Halt setzen,
 ## wieder aufnehmen, gehen, sprechen; Protokoll ohne Netzwerk (WorldServer.handle) und Speichern/Laden.
+func test_character_design() -> void:
+	var names := ["Greta", "Viktor", "Mira", "Jaro", "Monika Winter", "Kian", "Lumo", "Nox"]
+	var signatures := {}
+	for name in names:
+		var design: Dictionary = CharacterDesign.for_name(name)
+		ok(design == CharacterDesign.for_name(name) and design == EkoFigure.look(name),
+			"%s behält dasselbe Aussehen auf Karte und Porträt" % name)
+		var signature := "%s:%s:%s:%s:%s:%s:%s:%s" % [design.skin, design.hair, design.style, design.hat,
+			design.glasses, design.outfit, design.accessory, design.gait]
+		ok(not signatures.has(signature), "%s hat eine eigene sichtbare Kombination" % name)
+		signatures[signature] = true
+	var portrait := PortraitArt.new()
+	portrait.setup("Greta", Color("#df655b"), "kostenoptimierer")
+	portrait._t = -float(portrait._f.phase)
+	ok(portrait._f == EkoFigure.look("Greta") and portrait._gesture_from_activity() == "grübeln",
+		"UI-Porträt nutzt die Kartenmerkmale und die Charaktergeste")
+	portrait.free()
+
+
 func test_eko_meeting() -> void:
 	var s := region_sim(2)
 	var e: EkoWorld = s.eko

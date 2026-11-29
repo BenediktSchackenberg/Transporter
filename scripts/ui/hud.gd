@@ -295,7 +295,7 @@ func add_company_card(cid0: int) -> void:
 		p.add_child(row)
 		var face := PortraitArt.new()   # eigene, animierte Figur je Unternehmer (Auftrag 23)
 		face.custom_minimum_size = Vector2(64, 64)
-		face.setup(c.player_name + "|" + c.company_name, c.color)
+		face.setup(c.player_name, c.color, c.personality)
 		row.add_child(face)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -420,7 +420,7 @@ func _build_mayor_card(box: VBoxContainer) -> void:
 	p.add_child(row)
 	var face := PortraitArt.new()   # goldene Amtsfarbe unterscheidet das Amt von den Unternehmern
 	face.custom_minimum_size = Vector2(64, 64)
-	face.setup("Bürgermeister " + sim.mayor.name, gold)
+	face.setup(sim.mayor.name, gold, "buergermeister")
 	row.add_child(face)
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL

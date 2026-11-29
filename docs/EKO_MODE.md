@@ -148,6 +148,7 @@ python tools\eko\eko_schwarm.py                                          # alle 
   macht nur noch den Tagesbetrieb (Anbieter `eko`). Start wie bisher mit kleiner Firma (Hof, zwei Allrounder, Startkapital).
 - Jeder Bürgermeister bekommt ein Wesen (Seele `buergermeister.md`) mit `Amt {aktion}` (alle Amtshandlungen aus `Mayor.SCHEMA`)
   und einer kompakten Amtslage `mein_amt`. Der Bürgermeister-Agent erledigt nur noch Routinefälle nach Regeln (`eko_managed`, alle 120 s).
+- Kartenfigur und animiertes HUD-Porträt verwenden denselben Namensentwurf (`CharacterDesign`): Haut, Haare, Augen, Hut, Bart und weitere Merkmale bleiben über Spielstände hinweg gleich. Firmenfarbe und KI-Seele prägen Kleidung, Gang, Blinzeln, Leerlaufgeste, Gespräch und Begrüßung. Eine Vorschau mit vier Zuständen pro Figur erzeugt `godot --path . -s res://tools/preview_characters.gd -- <Ziel.png>`.
 - `eko_schwarm.py` fragt `GET /betreiber/wesen` (Betreiberschlüssel aus `user://eko_betreiber.txt`) und startet je Wesen einen Agenten
   in einem eigenen Faden; neue Wesen (Gründungen) kommen automatisch dazu. Konsolenzeilen tragen den Namen des Wesens.
 - Spielstand sichern ohne Tastendruck: `POST /betreiber/speichern` mit Kopf `X-Betreiber`.
